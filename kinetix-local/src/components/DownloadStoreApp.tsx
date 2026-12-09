@@ -61,7 +61,7 @@ const PLATFORM_DOWNLOADS: PlatformDownload[] = [
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         ? '/releases/KinetixLocal.apk'
-        : 'https://your-cdn.example.com/releases/v1.0.0/KinetixLocal.apk',
+        : 'https://github.com/UNSPEAKABLYGREAT/kinetix-local/releases/download/v1.0.0/KinetixLocal.apk',
   },
   {
     id: 'windows',
@@ -79,21 +79,21 @@ const PLATFORM_DOWNLOADS: PlatformDownload[] = [
       typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         ? '/releases/KinetixLocal-Setup-1.0.0.exe'
-        : 'https://your-cdn.example.com/releases/v1.0.0/KinetixLocal-Setup-1.0.0.exe',
+        : 'https://github.com/UNSPEAKABLYGREAT/kinetix-local/releases/download/v1.0.0/KinetixLocal-Setup-1.0.0.exe',
   },
   {
     id: 'macos',
     os: 'macOS',
     format: '.DMG',
     fileName: 'KinetixLocal-1.0.0-Universal.dmg',
-    fileSize: '~154 MB',
+    fileSize: '161.79 MB',
     requirements: 'macOS 12+ (Apple Silicon M1–M4 & Intel)',
     highlights: [
       'Metal-accelerated frame & subtitle rendering',
       'Universal binary for MacBook Air, Pro & iMac',
-      'Build via .github/workflows/build-desktop.yml on macOS',
+      'Universal macOS binary (Apple Silicon + Intel)',
     ],
-    downloadUrl: 'https://your-cdn.example.com/releases/v1.0.0/KinetixLocal-1.0.0-Universal.dmg',
+    downloadUrl: 'https://github.com/UNSPEAKABLYGREAT/kinetix-local/releases/download/v1.0.0/KinetixLocal-1.0.0-Universal.dmg',
   },
 ];
 
