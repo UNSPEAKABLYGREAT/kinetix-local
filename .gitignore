@@ -1,6 +1,7 @@
 # Dependencies & build outputs
 node_modules/
 /kinetix-local/dist/
+/kinetix-local/dist-storefront/
 /kinetix-desktop/dist-electron/
 /kinetix-desktop/www/
 .venv/

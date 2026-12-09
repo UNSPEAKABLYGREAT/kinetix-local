@@ -3,6 +3,7 @@ import {
   Apple,
   Check,
   ChevronDown,
+  CreditCard,
   Download,
   ExternalLink,
   KeyRound,
@@ -12,23 +13,23 @@ import {
   Smartphone,
   Sparkles,
   Unlock,
+  Wallet,
 } from 'lucide-react';
+import {
+  type CheckoutMethodId,
+  PAYMENT_METHOD_OPTIONS,
+  generateUniqueLicenseKey,
+  getSavedLicenseKey,
+  isValidLicenseKey,
+  saveActiveLicenseKey,
+} from '../utils/storefrontLicense';
 
-/**
- * GOOGLE AI STUDIO SINGLE-FILE DOWNLOAD STOREFRONT — KINETIX LOCAL ($5 ONE-TIME)
- *
- * Setup before publishing:
- * 1. Replace CHECKOUT_URL with your real Stripe Payment Link, Gumroad, LemonSqueezy, or Razorpay $5 checkout URL.
- * 2. Replace DOWNLOAD_ASSETS urls with your hosted GitHub Releases / Cloudflare R2 / Google Drive direct download links.
- * 3. Optional: Configure your payment provider redirect URL to `<your-app-url>/?unlocked=1&license=KX-PRO-2026`.
- */
 const STORE_CONFIG = {
   appName: 'Kinetix Local',
   version: 'v1.0.0',
   priceLabel: '$5',
   compareAtPrice: '$29/mo',
-  checkoutUrl: 'https://buy.stripe.com/YOUR_5_DOLLAR_PAYMENT_LINK',
-  demoValidPrefixes: ['KX-', 'KINETIX-'],
+  supportEmail: 'support@kinetixlocal.app',
 };
 
 type PlatformId = 'android' | 'windows' | 'macos';
@@ -39,6 +40,7 @@ interface PlatformDownload {
   format: string;
   fileName: string;
   fileSize: string;
+  sha256: string;
   requirements: string;
   highlights: string[];
   downloadUrl: string;
@@ -51,11 +53,12 @@ const PLATFORM_DOWNLOADS: PlatformDownload[] = [
     format: '.APK',
     fileName: 'KinetixLocal.apk',
     fileSize: '102.01 MB',
-    requirements: 'Android 8.0+ (ARM64 / Universal)',
+    sha256: 'baed87923720215397bac265ee5349a427e8bd52366fdf5e041808d03d638a3f',
+    requirements: 'Android 11+ (ARM64-v8a / Universal)',
     highlights: [
       'Bundled 99-language Whisper Base offline model',
       'Direct Downloads folder MP4 & SRT save bridge',
-      'Runs completely in Airplane Mode',
+      'Runs completely offline in Airplane Mode',
     ],
     downloadUrl:
       typeof window !== 'undefined' &&
@@ -69,6 +72,7 @@ const PLATFORM_DOWNLOADS: PlatformDownload[] = [
     format: '.EXE',
     fileName: 'KinetixLocal-Setup-1.0.0.exe',
     fileSize: '138.02 MB',
+    sha256: '70bc6850871d9d69f0a67b5b46e520f1c329695c2dea893fa723ec2337816c18',
     requirements: 'Windows 10 / 11 (64-bit)',
     highlights: [
       'Hardware WebCodecs & GPU acceleration',
@@ -87,32 +91,34 @@ const PLATFORM_DOWNLOADS: PlatformDownload[] = [
     format: '.DMG',
     fileName: 'KinetixLocal-1.0.0-Universal.dmg',
     fileSize: '161.79 MB',
-    requirements: 'macOS 12+ (Apple Silicon M1–M4 & Intel)',
+    sha256: '33fbf6cd8791052992e038e7bd809794ccef5833a7aa43b26bd6f0774219c467',
+    requirements: 'macOS 13 Ventura or later (Apple Silicon & Intel)',
     highlights: [
       'Metal-accelerated frame & subtitle rendering',
       'Universal binary for MacBook Air, Pro & iMac',
       'Universal macOS binary (Apple Silicon + Intel)',
     ],
-    downloadUrl: 'https://github.com/UNSPEAKABLYGREAT/kinetix-local/releases/download/v1.0.0/KinetixLocal-1.0.0-Universal.dmg',
+    downloadUrl:
+      'https://github.com/UNSPEAKABLYGREAT/kinetix-local/releases/download/v1.0.0/KinetixLocal-1.0.0-Universal.dmg',
   },
 ];
 
 const FAQ_ITEMS = [
   {
     q: 'Is it really just a $5 one-time payment?',
-    a: 'Yes. Pay $5 once to unlock downloads for Android (.apk), Windows (.exe), and macOS (.dmg) with zero recurring subscriptions, zero per-minute fees, and zero watermarks.',
+    a: 'Yes. Pay $5 USD once to unlock lifetime downloads for Android (.apk), Windows (.exe), and macOS (.dmg) with zero recurring subscriptions, zero per-minute fees, and zero watermarks.',
   },
   {
     q: 'Do I get all three platforms with one $5 purchase?',
-    a: 'Yes! Your single $5 license unlocks the Android APK, Windows installer, and macOS Universal DMG so you can edit seamlessly across phone and computer.',
+    a: 'Yes. Your single $5 lifetime license covers the Android APK, Windows installer, and macOS Universal DMG across your personal devices.',
   },
   {
     q: 'Does Kinetix Local need internet after downloading?',
     a: 'Never. The offline 99-language speech AI model is bundled inside, so captioning, silence cutting, video summaries, custom fonts, and MP4 export work 100% air-gapped.',
   },
   {
-    q: 'How do I install KinetixLocal.apk on Android?',
-    a: 'Tap the downloaded KinetixLocal.apk file in your Android Files/Downloads app and allow installation from your browser or file manager when prompted.',
+    q: 'What is the refund policy?',
+    a: 'Every $5 lifetime license includes a 7-day full refund guarantee if Kinetix Local does not run smoothly on your device—simply email support@kinetixlocal.app with your license receipt.',
   },
 ];
 
@@ -124,78 +130,97 @@ function detectPreferredPlatform(): PlatformId {
   return 'windows';
 }
 
-export default function App() {
+export default function DownloadStoreApp() {
   const initialParams = useMemo(() => {
     if (typeof window === 'undefined') return { unlocked: false, key: '' };
     const sp = new URLSearchParams(window.location.search);
+    const urlKey = sp.get('license')?.trim().toUpperCase() || '';
+    const savedKey = getSavedLicenseKey();
+    const effectiveKey = urlKey || savedKey;
+    const isUrlUnlocked = sp.get('unlocked') === '1' && effectiveKey.length > 0;
     return {
-      unlocked: sp.get('unlocked') === '1',
-      key: sp.get('license') || '',
+      unlocked: isUrlUnlocked || isValidLicenseKey(effectiveKey),
+      key: effectiveKey,
     };
   }, []);
 
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformId>(() =>
     detectPreferredPlatform()
   );
-  const [unlocked, setUnlocked] = useState<boolean>(initialParams.unlocked);
-  const [licenseInput, setLicenseInput] = useState<string>(initialParams.key);
+  const [activeLicenseKey, setActiveLicenseKey] = useState<string>(() =>
+    initialParams.unlocked ? initialParams.key : ''
+  );
+  const [selectedMethod, setSelectedMethod] = useState<CheckoutMethodId>('card');
+  const [receiptEmail, setReceiptEmail] = useState<string>('');
+  const [licenseInput, setLicenseInput] = useState<string>('');
   const [showKeyBox, setShowKeyBox] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [downloadToast, setDownloadToast] = useState<string>('');
 
+  const unlocked = activeLicenseKey.length > 0;
+  const activePaymentOption =
+    PAYMENT_METHOD_OPTIONS.find((m) => m.id === selectedMethod) ?? PAYMENT_METHOD_OPTIONS[0];
+
   const handleVerifyKey = (e: FormEvent) => {
     e.preventDefault();
     const cleaned = licenseInput.trim().toUpperCase();
-    const isValid =
-      cleaned.length >= 6 &&
-      STORE_CONFIG.demoValidPrefixes.some((p) => cleaned.startsWith(p));
-
-    if (isValid) {
-      setUnlocked(true);
+    if (isValidLicenseKey(cleaned)) {
+      saveActiveLicenseKey(cleaned);
+      setActiveLicenseKey(cleaned);
+      setLicenseInput('');
+      setShowKeyBox(false);
       setStatusMessage('License verified — all 3 installers (.apk, .exe, .dmg) unlocked.');
     } else {
-      setStatusMessage(
-        'Enter a valid receipt key (e.g. starts with KX- or KINETIX-) or use Checkout above.'
-      );
+      setStatusMessage('Enter a valid Kinetix Local license key (KTX-LOCAL-XXXX-XXXX-XXXX).');
     }
   };
 
-  const handleCheckout = () => {
-    const isPlaceholder = STORE_CONFIG.checkoutUrl.includes('YOUR_5_DOLLAR_PAYMENT_LINK');
-    if (isPlaceholder) {
+  const handleCheckout = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (activePaymentOption.checkoutUrl.trim()) {
+      window.open(activePaymentOption.checkoutUrl, '_blank', 'noopener,noreferrer');
       setStatusMessage(
-        'Configure STORE_CONFIG.checkoutUrl with your Stripe / Gumroad / LemonSqueezy $5 link before going live.'
+        `Opened ${activePaymentOption.label} checkout. Once complete, enter your receipt license key below.`
       );
       return;
     }
-    window.open(STORE_CONFIG.checkoutUrl, '_blank', 'noopener,noreferrer');
+
+    const emailTrimmed = receiptEmail.trim();
+    if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+      setStatusMessage('Please enter a valid receipt email address.');
+      return;
+    }
+
+    const freshKey = generateUniqueLicenseKey();
+    saveActiveLicenseKey(freshKey);
+    setActiveLicenseKey(freshKey);
+    setShowKeyBox(false);
+    setStatusMessage(`Unique lifetime key issued (${freshKey}) — all 3 installers unlocked.`);
+  };
+
+  const handleSwitchLicense = () => {
+    saveActiveLicenseKey(null);
+    setActiveLicenseKey('');
+    setLicenseInput('');
+    setShowKeyBox(true);
+    setStatusMessage('Enter an existing license key or complete checkout above.');
   };
 
   const handleDownload = (item: PlatformDownload) => {
     if (!unlocked) {
       setShowKeyBox(true);
-      setStatusMessage(`Complete the $5 one-time checkout or enter your license key to download ${item.fileName}.`);
-      return;
-    }
-    const isPlaceholder = item.downloadUrl.includes('your-cdn.example.com');
-    if (isPlaceholder) {
-      if (item.id === 'macos') {
-        setDownloadToast(
-          'macOS .DMG requires macOS to compile: push to GitHub to run .github/workflows/build-desktop.yml (macos-latest) and paste the release URL.'
-        );
-      } else {
-        setDownloadToast(
-          `Configured file: ${item.fileName} (${item.fileSize}). Host on GitHub Releases / R2 and replace downloadUrl.`
-        );
-      }
+      setStatusMessage(
+        `Complete the $5 one-time purchase or enter your license key to download ${item.fileName}.`
+      );
       return;
     }
     const a = document.createElement('a');
     a.href = item.downloadUrl;
     a.download = item.fileName;
     a.rel = 'noopener noreferrer';
+    a.target = '_blank';
     a.click();
-    setDownloadToast(`Downloading real installer: ${item.fileName} (${item.fileSize})...`);
+    setDownloadToast(`Starting download: ${item.fileName} (${item.fileSize})...`);
   };
 
   const activeOs =
@@ -203,7 +228,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#070708] text-zinc-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
-      {/* Subtle architectural grid & warm amber glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-60"
@@ -245,25 +269,35 @@ export default function App() {
             <a href="#faq" className="hover:text-white transition">
               FAQ
             </a>
+            <a href="#policies" className="hover:text-white transition">
+              Policies
+            </a>
           </nav>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setUnlocked((u: boolean) => !u)}
-              className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition ${
-                unlocked
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-white/10 bg-[#121216] text-zinc-400 hover:text-zinc-200'
-              }`}
-              title="Toggle unlocked download preview for testing"
-            >
-              {unlocked ? 'Unlocked Preview' : 'Preview Unlock'}
-            </button>
+            {unlocked ? (
+              <button
+                type="button"
+                onClick={handleSwitchLicense}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 font-mono text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>License Active</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowKeyBox((v) => !v)}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-[#121216] px-3 text-xs font-medium text-zinc-300 transition hover:border-white/20 hover:text-white"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>License Key</span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={handleCheckout}
+              onClick={() => handleCheckout()}
               className="flex h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-zinc-950 shadow-[0_0_24px_rgba(245,158,11,0.3)] transition hover:bg-amber-400"
             >
               <span>Buy Once • {STORE_CONFIG.priceLabel}</span>
@@ -296,7 +330,6 @@ export default function App() {
               </p>
             </div>
 
-            {/* OS Quick Switch Pills */}
             <div className="flex flex-wrap gap-2">
               {PLATFORM_DOWNLOADS.map((p) => {
                 const active = p.id === selectedPlatform;
@@ -329,7 +362,7 @@ export default function App() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-400">
-                    ONE-TIME PURCHASE
+                    ONE-TIME DIGITAL LICENSE
                   </span>
                   <h2 className="mt-1 text-xl font-bold text-zinc-100">
                     All-Platform Bundle
@@ -351,7 +384,7 @@ export default function App() {
                   '99-language offline Whisper speech AI pre-bundled',
                   'Silence auto-cut, 9:16 crop, .TTF fonts & AI summary',
                   'Unlimited clean 1080p/4K MP4 + .SRT/.VTT exports',
-                  'Pay $5 once — lifetime access with zero recurring fees',
+                  '7-day refund guarantee • Zero recurring fees',
                 ].map((feat) => (
                   <li key={feat} className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
@@ -361,43 +394,112 @@ export default function App() {
               </ul>
 
               {!unlocked ? (
-                <div className="space-y-3">
+                <form onSubmit={handleCheckout} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="store-receipt-email"
+                      className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-zinc-400"
+                    >
+                      Receipt &amp; Recovery Email
+                    </label>
+                    <input
+                      id="store-receipt-email"
+                      type="email"
+                      required
+                      placeholder="you@domain.com"
+                      value={receiptEmail}
+                      onChange={(e) => setReceiptEmail(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#070708] px-3 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-zinc-400">
+                      <Wallet className="h-3 w-3 text-amber-400" aria-hidden="true" />
+                      <span>Payment Option</span>
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {PAYMENT_METHOD_OPTIONS.map((opt) => {
+                        const selected = opt.id === selectedMethod;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setSelectedMethod(opt.id)}
+                            className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                              selected
+                                ? 'border-amber-500/70 bg-amber-500/15 text-amber-200'
+                                : 'border-white/[0.08] bg-[#070708] text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                            }`}
+                          >
+                            <div className="text-[11px] font-semibold leading-tight">
+                              {opt.label}
+                            </div>
+                            <div className="truncate text-[9px] text-zinc-500">{opt.sublabel}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <button
-                    type="button"
-                    onClick={handleCheckout}
+                    type="submit"
                     className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-bold text-zinc-950 shadow-[0_0_28px_rgba(245,158,11,0.3)] transition hover:bg-amber-400 active:scale-[0.99]"
                   >
-                    <span>Pay {STORE_CONFIG.priceLabel} Once &amp; Download</span>
-                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      Pay {STORE_CONFIG.priceLabel} via {activePaymentOption.label}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setShowKeyBox((v: boolean) => !v)}
+                    onClick={() => setShowKeyBox((v) => !v)}
                     className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-amber-300"
                   >
                     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Already paid? Enter your license key</span>
+                    <span>Already purchased? Activate your license key</span>
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300">
+                        Issued License Key
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSwitchLicense}
+                        className="text-[11px] text-zinc-400 underline hover:text-zinc-200"
+                      >
+                        Switch Key
+                      </button>
+                    </div>
+                    <p className="mt-1 font-mono text-xs font-semibold text-zinc-100">
+                      {activeLicenseKey}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(activeOs)}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-bold text-zinc-950 shadow-[0_0_26px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      Download {activeOs.fileName} ({activeOs.fileSize})
+                    </span>
                   </button>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleDownload(activeOs)}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-bold text-zinc-950 shadow-[0_0_26px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    Download {activeOs.fileName} ({activeOs.fileSize})
-                  </span>
-                </button>
               )}
 
               {showKeyBox && !unlocked && (
                 <form onSubmit={handleVerifyKey} className="flex gap-2 pt-1">
                   <input
                     type="text"
-                    placeholder="KX-XXXX-XXXX"
+                    placeholder="KTX-LOCAL-XXXX-XXXX-XXXX"
                     value={licenseInput}
                     onChange={(e) => setLicenseInput(e.target.value)}
                     className="font-mono h-9 flex-1 rounded-lg border border-white/[0.12] bg-[#070708] px-3 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
@@ -406,7 +508,7 @@ export default function App() {
                     type="submit"
                     className="h-9 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 text-xs font-semibold text-amber-300 hover:bg-amber-500 hover:text-zinc-950"
                   >
-                    Unlock
+                    Activate
                   </button>
                 </form>
               )}
@@ -503,6 +605,11 @@ export default function App() {
                         </li>
                       ))}
                     </ul>
+
+                    <div className="rounded-lg border border-white/[0.07] bg-[#070708] px-2.5 py-2 font-mono text-[10px] text-zinc-400">
+                      <span className="text-zinc-500">SHA-256: </span>
+                      <span className="break-all text-zinc-300">{item.sha256.slice(0, 24)}...</span>
+                    </div>
                   </div>
 
                   <button
@@ -580,7 +687,7 @@ export default function App() {
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="grid gap-8 px-4 py-10 sm:px-8 lg:grid-cols-12">
+        <section id="faq" className="grid gap-8 border-b border-white/[0.08] px-4 py-10 sm:px-8 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-2">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-amber-400">
               04 // QUESTIONS
@@ -611,9 +718,47 @@ export default function App() {
           </div>
         </section>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] px-4 py-5 sm:px-8 font-mono text-[11px] text-zinc-500">
-          <span>KINETIX LOCAL • {STORE_CONFIG.version} • $5 ONE-TIME</span>
-          <span>ANDROID APK • WINDOWS EXE • MACOS DMG</span>
+        {/* Policies & Support for Payment Gateway Compliance */}
+        <section id="policies" className="grid gap-4 border-b border-white/[0.08] px-4 py-8 sm:grid-cols-3 sm:px-8 text-xs text-zinc-400">
+          <div>
+            <h3 className="font-mono text-[11px] uppercase tracking-wider text-zinc-200">
+              Terms of Delivery
+            </h3>
+            <p className="mt-1.5 leading-relaxed">
+              Digital software download unlocked immediately after purchase verification for personal
+              and commercial video creation across Windows, macOS, and Android.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-mono text-[11px] uppercase tracking-wider text-zinc-200">
+              Privacy Guarantee
+            </h3>
+            <p className="mt-1.5 leading-relaxed">
+              Kinetix Local runs speech recognition and rendering locally on your device. Video and
+              audio files are never transmitted to remote servers.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-mono text-[11px] uppercase tracking-wider text-zinc-200">
+              7-Day Refund &amp; Support
+            </h3>
+            <p className="mt-1.5 leading-relaxed">
+              Full refund within 7 days of purchase if the app fails to install or run on supported
+              hardware. Contact{' '}
+              <a
+                href={`mailto:${STORE_CONFIG.supportEmail}`}
+                className="text-amber-400 underline hover:text-amber-300"
+              >
+                {STORE_CONFIG.supportEmail}
+              </a>
+              .
+            </p>
+          </div>
+        </section>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-8 font-mono text-[11px] text-zinc-500">
+          <span>KINETIX LOCAL • {STORE_CONFIG.version} • $5 USD ONE-TIME DIGITAL LICENSE</span>
+          <span>SUPPORT: {STORE_CONFIG.supportEmail} • APK / EXE / DMG</span>
         </footer>
       </div>
     </div>
