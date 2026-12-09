@@ -1,0 +1,26 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-electron/
+www/
+.venv/
+.pytest_cache/
+*.tsbuildinfo
+
+# Native installers & caches (distributed via GitHub Releases)
+*.apk
+*.apk.idsig
+*.exe
+*.dmg
+*.db
+
+# Legacy/auxiliary folders not part of Kinetix Local release build
+.android-toolchain/
+android-app/
+app/
+clipstudio-android/
+clipstudio-pwa/
+commercials/
+frontend/
+data/
+.github/workflows/build-apk.yml

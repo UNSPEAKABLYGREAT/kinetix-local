@@ -1,0 +1,87 @@
+name: Build Kinetix Local Desktop (.EXE & .DMG)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & Build Kinetix Local Web Bundle
+        working-directory: kinetix-local
+        run: |
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinetix-www
+          path: kinetix-local/dist
+
+  build-windows-exe:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build-web
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kinetix-www
+          path: kinetix-desktop/www
+      - name: Build Windows NSIS Setup (.exe)
+        working-directory: kinetix-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install
+          npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KinetixLocal-Windows-EXE
+          path: kinetix-desktop/dist-electron/*.exe
+
+  build-macos-dmg:
+    needs: build-web
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: kinetix-www
+          path: kinetix-desktop/www
+      - name: Build macOS Universal DMG (.dmg)
+        working-directory: kinetix-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install
+          npm run dist:mac
+          shasum -a 256 dist-electron/*.dmg
+      - name: Publish macOS DMG to Release v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG_PATH=$(ls kinetix-desktop/dist-electron/*.dmg | head -n 1)
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 "$DMG_PATH" --clobber
+          else
+            gh release create v1.0.0 "$DMG_PATH" --title "Kinetix Local v1.0.0" --notes "Offline local-first AI Video Captioning Studio native installers."
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KinetixLocal-macOS-DMG
+          path: kinetix-desktop/dist-electron/*.dmg

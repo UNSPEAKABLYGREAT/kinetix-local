@@ -1,0 +1,17 @@
+{
+  "name": "Kinetix Local — Offline AI Video Captioning Studio",
+  "short_name": "Kinetix Local",
+  "description": "Air-gapped, offline AI kinetic video captioning, silence removal, smart crop, and local MP4 export.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070708",
+  "theme_color": "#F59E0B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
