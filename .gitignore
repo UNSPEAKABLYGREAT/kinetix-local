@@ -1,8 +1,8 @@
 # Dependencies & build outputs
 node_modules/
-dist/
-dist-electron/
-www/
+/kinetix-local/dist/
+/kinetix-desktop/dist-electron/
+/kinetix-desktop/www/
 .venv/
 .pytest_cache/
 *.tsbuildinfo
@@ -14,13 +14,13 @@ www/
 *.dmg
 *.db
 
-# Legacy/auxiliary folders not part of Kinetix Local release build
-.android-toolchain/
-android-app/
-app/
-clipstudio-android/
-clipstudio-pwa/
-commercials/
-frontend/
-data/
-.github/workflows/build-apk.yml
+# Root legacy/auxiliary folders not part of Kinetix Local release build
+/.android-toolchain/
+/android-app/
+/app/
+/clipstudio-android/
+/clipstudio-pwa/
+/commercials/
+/frontend/
+/data/
+/.github/workflows/build-apk.yml
