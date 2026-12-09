@@ -1,4 +1,11 @@
-export type CheckoutMethodId = 'card' | 'apple_pay' | 'google_pay' | 'upi' | 'paypal' | 'razorpay';
+export type CheckoutMethodId =
+  | 'card'
+  | 'apple_pay'
+  | 'google_pay'
+  | 'link'
+  | 'klarna'
+  | 'cashapp_amazon'
+  | 'wallets';
 
 export interface PaymentMethodOption {
   id: CheckoutMethodId;
@@ -7,49 +14,61 @@ export interface PaymentMethodOption {
   checkoutUrl: string;
 }
 
+export const STRIPE_PAYMENT_LINK_GITHUB_PAGES =
+  'https://buy.stripe.com/test_9B65kDaL8akVdhp3gLgnK01';
+
 export const PAYMENT_METHOD_OPTIONS: PaymentMethodOption[] = [
   {
     id: 'card',
     label: 'Card',
     sublabel: 'Visa · Mastercard · Amex',
-    checkoutUrl: '',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
   {
     id: 'apple_pay',
     label: 'Apple Pay',
-    sublabel: 'Express wallet checkout',
-    checkoutUrl: '',
+    sublabel: 'Express wallet via Stripe',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
   {
     id: 'google_pay',
     label: 'Google Pay',
-    sublabel: 'Instant Android & Chrome Pay',
-    checkoutUrl: '',
+    sublabel: 'Android & Chrome Pay',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
   {
-    id: 'upi',
-    label: 'UPI',
-    sublabel: 'GPay · PhonePe · Paytm · BHIM',
-    checkoutUrl: '',
+    id: 'link',
+    label: 'Stripe Link',
+    sublabel: '1-click saved checkout',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
   {
-    id: 'paypal',
-    label: 'PayPal',
-    sublabel: 'Global PayPal wallet',
-    checkoutUrl: '',
+    id: 'klarna',
+    label: 'Klarna / Afterpay',
+    sublabel: 'Flexible split & instant',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
   {
-    id: 'razorpay',
-    label: 'Razorpay',
-    sublabel: 'Cards · UPI · NetBanking',
-    checkoutUrl: '',
+    id: 'cashapp_amazon',
+    label: 'Cash App / Amazon',
+    sublabel: 'Digital wallets via Stripe',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
+  },
+  {
+    id: 'wallets',
+    label: 'Alipay / WeChat',
+    sublabel: 'Global wallets via Stripe',
+    checkoutUrl: STRIPE_PAYMENT_LINK_GITHUB_PAGES,
   },
 ];
 
 const KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ISSUED_KEYS_STORAGE = 'kinetix_issued_license_keys';
 const ACTIVE_KEY_STORAGE = 'kinetix_local_license_key';
-const LICENSE_KEY_PATTERN = /^(?:KTX-LOCAL-[A-Z0-9]{4}-[A-Z0-9]{4}(?:-[A-Z0-9]{4})?|KX-[A-Z0-9-]{4,}|KINETIX-[A-Z0-9-]{4,})$/i;
+const SESSION_KEY_PREFIX = 'kinetix_stripe_session_';
+const LICENSE_KEY_PATTERN =
+  /^(?:KTX-LOCAL-[A-Z0-9]{4}-[A-Z0-9]{4}(?:-[A-Z0-9]{4})?|KX-[A-Z0-9-]{4,}|KINETIX-[A-Z0-9-]{4,})$/i;
+const STRIPE_SESSION_PATTERN = /^cs_(?:test|live)_[A-Za-z0-9_]{8,}$/;
 
 function readStorage(key: string): string | null {
   try {
@@ -77,7 +96,9 @@ function loadIssuedKeySet(): Set<string> {
   if (!raw) return new Set();
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === 'string')) : new Set();
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+      : new Set();
   } catch {
     return new Set();
   }
@@ -127,6 +148,50 @@ export function generateUniqueLicenseKey(existingKeys?: Set<string>): string {
 
 export function isValidLicenseKey(key: string): boolean {
   return LICENSE_KEY_PATTERN.test(key.trim().toUpperCase());
+}
+
+export function isValidStripeSessionId(sessionId: string): boolean {
+  return STRIPE_SESSION_PATTERN.test(sessionId.trim());
+}
+
+/**
+ * Resolves a Stripe Checkout return (?unlocked=1&session_id=cs_...) into a
+ * unique deterministic-per-session KTX-LOCAL key persisted in localStorage.
+ */
+export function resolveStripeSessionUnlock(
+  sessionId: string,
+  sessionStore?: Map<string, string>,
+  issuedKeys?: Set<string>
+): string | null {
+  const cleaned = sessionId.trim();
+  if (!isValidStripeSessionId(cleaned)) return null;
+
+  if (sessionStore) {
+    const existing = sessionStore.get(cleaned);
+    if (existing) return existing;
+    const created = generateUniqueLicenseKey(issuedKeys);
+    sessionStore.set(cleaned, created);
+    return created;
+  }
+
+  const storageKey = `${SESSION_KEY_PREFIX}${cleaned}`;
+  const stored = readStorage(storageKey);
+  if (stored && isValidLicenseKey(stored)) {
+    saveActiveLicenseKey(stored);
+    return stored;
+  }
+
+  const fresh = generateUniqueLicenseKey(issuedKeys);
+  writeStorage(storageKey, fresh);
+  saveActiveLicenseKey(fresh);
+  return fresh;
+}
+
+export function buildStripeCheckoutUrl(baseUrl: string, email?: string): string {
+  const trimmedEmail = email?.trim() ?? '';
+  if (!trimmedEmail) return baseUrl;
+  const separator = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${separator}prefilled_email=${encodeURIComponent(trimmedEmail)}`;
 }
 
 export function getSavedLicenseKey(): string {

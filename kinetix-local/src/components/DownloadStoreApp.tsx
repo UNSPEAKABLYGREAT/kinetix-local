@@ -18,9 +18,10 @@ import {
 import {
   type CheckoutMethodId,
   PAYMENT_METHOD_OPTIONS,
-  generateUniqueLicenseKey,
+  buildStripeCheckoutUrl,
   getSavedLicenseKey,
   isValidLicenseKey,
+  resolveStripeSessionUnlock,
   saveActiveLicenseKey,
 } from '../utils/storefrontLicense';
 
@@ -132,15 +133,29 @@ function detectPreferredPlatform(): PlatformId {
 
 export default function DownloadStoreApp() {
   const initialParams = useMemo(() => {
-    if (typeof window === 'undefined') return { unlocked: false, key: '' };
+    if (typeof window === 'undefined') return { unlocked: false, key: '', notice: '' };
     const sp = new URLSearchParams(window.location.search);
+    const unlockedParam = sp.get('unlocked') === '1';
+    const sessionId = sp.get('session_id')?.trim() || '';
+    const sessionKey = unlockedParam ? resolveStripeSessionUnlock(sessionId) : null;
+
+    if (sessionKey) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+      return {
+        unlocked: true,
+        key: sessionKey,
+        notice: `Payment verified — unique lifetime key issued (${sessionKey}). All 3 installers unlocked.`,
+      };
+    }
+
     const urlKey = sp.get('license')?.trim().toUpperCase() || '';
     const savedKey = getSavedLicenseKey();
     const effectiveKey = urlKey || savedKey;
-    const isUrlUnlocked = sp.get('unlocked') === '1' && effectiveKey.length > 0;
+    const isUrlUnlocked = unlockedParam && effectiveKey.length > 0;
     return {
       unlocked: isUrlUnlocked || isValidLicenseKey(effectiveKey),
       key: effectiveKey,
+      notice: '',
     };
   }, []);
 
@@ -154,7 +169,7 @@ export default function DownloadStoreApp() {
   const [receiptEmail, setReceiptEmail] = useState<string>('');
   const [licenseInput, setLicenseInput] = useState<string>('');
   const [showKeyBox, setShowKeyBox] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<string>('');
+  const [statusMessage, setStatusMessage] = useState<string>(initialParams.notice);
   const [downloadToast, setDownloadToast] = useState<string>('');
 
   const unlocked = activeLicenseKey.length > 0;
@@ -177,25 +192,17 @@ export default function DownloadStoreApp() {
 
   const handleCheckout = (e?: FormEvent) => {
     e?.preventDefault();
-    if (activePaymentOption.checkoutUrl.trim()) {
-      window.open(activePaymentOption.checkoutUrl, '_blank', 'noopener,noreferrer');
-      setStatusMessage(
-        `Opened ${activePaymentOption.label} checkout. Once complete, enter your receipt license key below.`
-      );
-      return;
-    }
-
     const emailTrimmed = receiptEmail.trim();
     if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
       setStatusMessage('Please enter a valid receipt email address.');
       return;
     }
 
-    const freshKey = generateUniqueLicenseKey();
-    saveActiveLicenseKey(freshKey);
-    setActiveLicenseKey(freshKey);
-    setShowKeyBox(false);
-    setStatusMessage(`Unique lifetime key issued (${freshKey}) — all 3 installers unlocked.`);
+    const targetUrl = buildStripeCheckoutUrl(activePaymentOption.checkoutUrl, emailTrimmed);
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    setStatusMessage(
+      `Stripe Checkout opened (${activePaymentOption.label}). After completing payment, you will be redirected back automatically with your unique license key.`
+    );
   };
 
   const handleSwitchLicense = () => {
